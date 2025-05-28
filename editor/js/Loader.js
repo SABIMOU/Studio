@@ -75,7 +75,7 @@ function Loader( editor ) {
             console.log( 'Loading', filename, size, progress );
 
         } );
-
+// c'est dans cette partie de code que j'ai modifié pour qu'il prenne en compte ajout des images 
         switch ( extension ) {
 
             case 'jpg':
@@ -142,7 +142,7 @@ function Loader( editor ) {
                 break;
 
             }
-
+// jusqu'a ici 
             case '3ds':
 
             {

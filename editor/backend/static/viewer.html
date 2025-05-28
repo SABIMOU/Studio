@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>3D Model Viewer</title>
+  <style>
+    body { margin: 0; }
+    canvas { display: block; }
+    .error-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 0, 0, 0.8);
+            color: white;
+            padding: 20px;
+            border-radius: 5px;
+            font-family: Arial, sans-serif;
+        }
+  </style>
+  <script type="importmap">
+  {
+      "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+  }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    function init() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const modelId = urlParams.get('modelId');
+
+        if (!modelId) {
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error-message';
+            errorDiv.textContent = "Veuillez spécifier un modelId dans l'URL. Example: viewer.html?modelId=your-model-id";
+            document.body.appendChild(errorDiv);
+            console.warn("Paramètre modelId manquant dans l'URL");
+            return;
+        }
+
+        const modelUrl = `http://127.0.0.1:8000/download/${modelId}`;
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const light = new THREE.HemisphereLight(0xffffff, 0x444444);
+        scene.add(light);
+
+        const loader = new GLTFLoader();
+        loader.load(modelUrl, function (gltf) {
+            scene.add(gltf.scene);
+            gltf.scene.position.set(0, 0, 0);
+            animate();
+        }, undefined, function (error) {
+            console.error('Erreur de chargement du modèle :', error);
+        });
+
+        camera.position.z = 2;
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    }
+
+    init();
+  </script>
+</body>
+</html>

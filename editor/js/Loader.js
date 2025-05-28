@@ -1049,3 +1049,6 @@ function Loader( editor ) {
 }
 
 export { Loader };
+
+
+// Usage example:

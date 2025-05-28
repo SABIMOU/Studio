@@ -1,30 +1,25 @@
-three.js
-JavaScript 3D library
+# three.js
+
+**JavaScript 3D library**
 
 L’objectif du projet est de créer une bibliothèque 3D légère, facile à utiliser, multiplateforme et compatible avec tous les navigateurs. Trois.js supporte principalement les renderers WebGL et WebGPU, avec aussi des addons pour SVG et CSS3D.
 
-Exemples
+- [Exemples](https://threejs.org/examples/)
+- [Documentation](https://threejs.org/docs/)
+- [Manuel](https://threejs.org/manual/)
+- [Wiki](https://github.com/mrdoob/three.js/wiki)
+- [Guide de migration](https://github.com/mrdoob/three.js/wiki/Migration-Guide)
+- [Questions StackOverflow](https://stackoverflow.com/questions/tagged/three.js)
+- [Forum](https://discourse.threejs.org/)
+- [Discord](https://discord.gg/56GBJwAnUS)
 
-Documentation
+---
 
-Manuel
+## Exemple d’utilisation
 
-Wiki
-
-Guide de migration
-
-Questions StackOverflow
-
-Forum
-
-Discord
-
-Exemple d’utilisation
 Ce code crée une scène avec une caméra et un cube, affiche le cube et l’anime.
 
-javascript
-Copier
-Modifier
+```javascript
 import * as THREE from 'three';
 
 const width = window.innerWidth, height = window.innerHeight;
@@ -92,11 +87,10 @@ app : nom de l’instance FastAPI dans le fichier
 --reload : rechargement automatique à chaque modification du code (utile en développement)
 
 3. Accéder à l’API
-Ouvre ton navigateur à l’adresse :
+Ouvre ton navigateur à l’adresse suivante pour accéder à la documentation interactive Swagger UI :
 
 arduino
 Copier
 Modifier
 http://127.0.0.1:8000/docs
-Tu y trouveras la documentation interactive Swagger UI.
-
+Astuce : tu peux modifier l’adresse si tu changes le host ou le port dans la commande uvicorn.

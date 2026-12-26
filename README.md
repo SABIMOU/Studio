@@ -1,96 +1,50 @@
-# three.js
+# Studio : partager une scène 3D par QR code
 
-**JavaScript 3D library**
+L'éditeur de Three.js, complété par un bouton de partage : la scène est envoyée à un petit serveur, qui affiche un QR code. On le scanne et la scène s'ouvre sur le téléphone, où on peut la tourner et zoomer.
 
-L’objectif du projet est de créer une bibliothèque 3D légère, facile à utiliser, multiplateforme et compatible avec tous les navigateurs. Trois.js supporte principalement les renderers WebGL et WebGPU, avec aussi des addons pour SVG et CSS3D.
+![À gauche l'éditeur et son QR code, à droite la page ouverte par le lien](editor/backend/capture.jpg)
 
-- [Exemples](https://threejs.org/examples/)
-- [Documentation](https://threejs.org/docs/)
-- [Manuel](https://threejs.org/manual/)
-- [Wiki](https://github.com/mrdoob/three.js/wiki)
-- [Guide de migration](https://github.com/mrdoob/three.js/wiki/Migration-Guide)
-- [Questions StackOverflow](https://stackoverflow.com/questions/tagged/three.js)
-- [Forum](https://discourse.threejs.org/)
-- [Discord](https://discord.gg/56GBJwAnUS)
+## Ce qui est à moi, ce qui ne l'est pas
 
----
+Ce dépôt est une copie de [three.js](https://github.com/mrdoob/three.js) (r177dev, licence MIT, voir [LICENSE](LICENSE)). La bibliothèque, les exemples et l'éditeur sont l'œuvre de ses auteurs. Mon ajout tient dans ces fichiers :
 
-## Exemple d’utilisation
+| Fichier | Rôle |
+|---|---|
+| `editor/backend/main.py` | Serveur FastAPI : reçoit les scènes, produit les QR codes, sert l'éditeur |
+| `editor/backend/static/viewer.html` | Page ouverte sur le téléphone |
+| `editor/backend/test_main.py` | Tests du serveur |
+| `editor/js/Share.js` | Export de la scène et affichage du QR code |
+| `editor/js/Menubar.File.js` | Entrée « Partager (QR code) » du menu *File* |
 
-Ce code crée une scène avec une caméra et un cube, affiche le cube et l’anime.
+## Lancer
 
-```javascript
-import * as THREE from 'three';
+Il faut Python 3.10 ou plus.
 
-const width = window.innerWidth, height = window.innerHeight;
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows : .venv\Scripts\activate
+pip install -r editor/backend/requirements.txt
+python editor/backend/main.py
+```
 
-// Initialisation
-const camera = new THREE.PerspectiveCamera(70, width / height, 0.01, 10);
-camera.position.z = 1;
+Ouvrir http://localhost:8000, ajouter un objet avec le menu *Add*, puis choisir *File > Partager (QR code)*. Le téléphone doit être sur le même réseau Wi-Fi.
 
-const scene = new THREE.Scene();
+| Variable | Effet |
+|---|---|
+| `PUBLIC_URL` | Adresse mise dans le QR code, si le serveur est derrière un nom de domaine |
+| `SHARE_DIR` | Dossier des scènes partagées, `partages/` par défaut |
+| `PORT` | 8000 par défaut |
 
-const geometry = new THREE.BoxGeometry(0.2, 0.2, 0.2);
-const material = new THREE.MeshNormalMaterial();
+## Tests
 
-const mesh = new THREE.Mesh(geometry, material);
-scene.add(mesh);
+```bash
+pip install -r editor/backend/requirements-dev.txt
+cd editor/backend && python -m pytest
+```
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(width, height);
-renderer.setAnimationLoop(animate);
-document.body.appendChild(renderer.domElement);
+## Limites
 
-// Animation
-function animate(time) {
-    mesh.rotation.x = time / 2000;
-    mesh.rotation.y = time / 1000;
-    renderer.render(scene, camera);
-}
-Voir l’exemple en ligne
-
-Cloner le dépôt three.js
-Le dépôt complet pèse environ 2 Go. Pour limiter la taille, utilise la commande suivante pour cloner sans tout l’historique :
-
-bash
-Copier
-Modifier
-git clone --depth=1 https://github.com/mrdoob/three.js.git
-Changelog
-Consulte les releases officielles pour suivre les nouveautés.
-
-Lancer le backend FastAPI localement
-1. Installer les dépendances
-Si ce n’est pas fait, crée un environnement virtuel Python et installe FastAPI, Uvicorn et qrcode :
-
-bash
-Copier
-Modifier
-python -m venv venv
-# Sur Linux/Mac
-source venv/bin/activate
-# Sur Windows
-venv\Scripts\activate
-
-pip install fastapi uvicorn qrcode[pil]
-2. Lancer le serveur
-Dans le terminal, lance la commande suivante pour démarrer le serveur avec rechargement automatique :
-
-bash
-Copier
-Modifier
-uvicorn main:app --reload
-main : nom du fichier Python (sans .py)
-
-app : nom de l’instance FastAPI dans le fichier
-
---reload : rechargement automatique à chaque modification du code (utile en développement)
-
-3. Accéder à l’API
-Ouvre ton navigateur à l’adresse suivante pour accéder à la documentation interactive Swagger UI :
-
-arduino
-Copier
-Modifier
-http://127.0.0.1:8000/docs
-Astuce : tu peux modifier l’adresse si tu changes le host ou le port dans la commande uvicorn.
+- Le serveur n'a pas de comptes : toute personne qui a le lien voit la scène, et toute personne du réseau peut en envoyer. Il accepte seulement des fichiers GLB, de 50 Mo au plus. Il n'est pas prévu pour être ouvert à tout Internet.
+- Les scènes partagées ne sont pas supprimées automatiquement.
+- L'éditeur charge un module depuis cdn.jsdelivr.net et a donc besoin d'Internet.
+- Essayé dans Chrome, à la taille d'un écran de téléphone, pas encore sur un vrai téléphone.

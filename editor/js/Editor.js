@@ -6,7 +6,6 @@ import { History as _History } from './History.js';
 import { Strings } from './Strings.js';
 import { Storage as _Storage } from './Storage.js';
 import { Selector } from './Selector.js';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 var _DEFAULT_CAMERA = new THREE.PerspectiveCamera( 50, 1, 0.01, 1000 );
 _DEFAULT_CAMERA.name = 'Camera';
@@ -746,91 +745,6 @@ Editor.prototype = {
 		saveString: saveString,
 		formatNumber: formatNumber
 
-	},
-
-	exportAndSendToBackend: async function () {
-
-		const exporter = new GLTFExporter();
-		
-		try {
-			const gltf = await new Promise((resolve) => {
-				exporter.parse(this.scene, resolve, { binary: true });
-			});
-
-			const blob = new Blob([gltf], { type: 'model/gltf-binary' });
-			const formData = new FormData();
-			formData.append('file', blob, 'scene.glb');
-
-			const response = await fetch('http://127.0.0.1:8000/upload-model', {
-				method: 'POST',
-				body: formData
-			});
-
-			const data = await response.json();
-			
-			// Afficher le QR code
-			this.showQRCode(data.qr_code_url);
-			
-			console.log('Auto-saved to backend:', data.viewer_url);
-			
-		} catch (error) {
-			console.error('Error auto-saving to backend:', error);
-		}
-	},
-
-	// Ajouter cette nouvelle méthode
-	showQRCode: function(qrCodeUrl) {
-		// Supprimer l'ancien QR code s'il existe
-		const existingQR = document.getElementById('qr-container');
-		if (existingQR) existingQR.remove();
-
-		// Créer le conteneur du QR code
-		const container = document.createElement('div');
-		container.id = 'qr-container';
-		container.style.cssText = `
-			position: fixed;
-			bottom: 20px;
-			right: 20px;
-			background: white;
-			padding: 10px;
-			border-radius: 8px;
-			box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-			z-index: 1000;
-		`;
-
-		// Créer l'image du QR code
-		const img = document.createElement('img');
-		img.src = `http://127.0.0.1:8000${qrCodeUrl}`;
-		img.style.width = '150px';
-		img.style.height = '150px';
-
-		// Ajouter un titre
-		const title = document.createElement('div');
-		title.textContent = 'Scanner pour voir le modèle';
-		title.style.textAlign = 'center';
-		title.style.marginBottom = '5px';
-		title.style.fontFamily = 'Arial, sans-serif';
-
-		// Ajouter un bouton pour fermer
-		const closeBtn = document.createElement('button');
-		closeBtn.textContent = '×';
-		closeBtn.style.cssText = `
-			position: absolute;
-			top: 5px;
-			right: 5px;
-			border: none;
-			background: none;
-			font-size: 20px;
-			cursor: pointer;
-			color: #666;
-		`;
-		closeBtn.onclick = () => container.remove();
-
-		// Assembler le tout
-		container.appendChild(closeBtn);
-		container.appendChild(title);
-		container.appendChild(img);
-		document.body.appendChild(container);
 	}
 
 };

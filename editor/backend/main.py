@@ -1,78 +1,122 @@
-# Importation des modules nécessaires de FastAPI et des bibliothèques standard
-from fastapi import FastAPI, UploadFile, File
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
+"""Serveur de l'éditeur : partage une scène 3D par QR code.
+
+Lancer depuis n'importe quel dossier :  python editor/backend/main.py
+"""
+import io
+import ipaddress
 import os
+import socket
 import uuid
+from pathlib import Path
+
 import qrcode
+from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
-# Création de l'application FastAPI
-app = FastAPI()
+ICI = Path(__file__).resolve().parent
+RACINE = ICI.parents[1]
+PARTAGES = Path(os.environ.get("SHARE_DIR", RACINE / "partages"))
+TAILLE_MAX = 50 * 1024 * 1024
+MORCEAU = 1024 * 1024
 
-# Ajout d'un middleware CORS pour permettre les requêtes venant de n'importe quelle origine (utile pour le front-end distant)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Autorise toutes les origines
-    allow_credentials=True,
-    allow_methods=["*"],  # Autorise toutes les méthodes HTTP
-    allow_headers=["*"],  # Autorise tous les headers
-)
+app = FastAPI(title="Partage de scènes 3D")
 
-# Montre le dossier "static" à l'URL "/static" (contient par exemple viewer.html et autres ressources front)
-app.mount("/static", StaticFiles(directory="static", html=True), name="static")
 
-# Définition des répertoires pour les fichiers uploadés et les QR codes
-UPLOAD_DIR = "uploads"
-QR_DIR = "qr_codes"
+def adresse_locale() -> str:
+    """Adresse de cette machine sur le réseau local. Aucun paquet n'est envoyé."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
 
-# Création des dossiers si ils n'existent pas encore
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(QR_DIR, exist_ok=True)
 
-# Route POST pour uploader un modèle (fichier 3D, PDF, etc.)
-@app.post("/upload-model")
-async def upload_model(file: UploadFile = File(...)):
-    # Récupère l'extension du fichier (ex: .glb, .obj)
-    ext = file.filename.split('.')[-1]
+def est_locale(hote: str | None) -> bool:
+    try:
+        return ipaddress.ip_address(hote or "").is_loopback
+    except ValueError:
+        return hote == "localhost"
 
-    # Génère un identifiant unique pour éviter les collisions de nom
-    file_id = str(uuid.uuid4())
 
-    # Crée un nom de fichier unique avec l'extension
-    filename = f"{file_id}.{ext}"
-    file_path = os.path.join(UPLOAD_DIR, filename)
+def adresse_publique(request: Request) -> str:
+    """Adresse à mettre dans le QR code. « localhost » ne mènerait nulle part sur un téléphone."""
+    if fixe := os.environ.get("PUBLIC_URL"):
+        return fixe.rstrip("/")
+    url = request.base_url
+    if est_locale(url.hostname):
+        url = url.replace(hostname=adresse_locale())
+    return str(url).rstrip("/")
 
-    # Écrit le fichier uploadé dans le dossier "uploads"
-    with open(file_path, "wb") as f:
-        f.write(await file.read())
 
-    # Crée l'URL pour visionner le fichier via viewer.html
-    viewer_url = f"http://127.0.0.1:8000/static/viewer.html?modelId={filename}"
+def chemin(modele: uuid.UUID) -> Path:
+    fichier = PARTAGES / f"{modele}.glb"
+    if not fichier.is_file():
+        raise HTTPException(404, "Modèle introuvable")
+    return fichier
 
-    # Génére un QR code pointant vers l'URL du viewer
-    qr = qrcode.make(viewer_url)
-    qr_path = os.path.join(QR_DIR, f"{file_id}.png")
-    qr.save(qr_path)
 
-    # Retourne les informations du modèle et du QR code
+@app.post("/api/models", status_code=201)
+def envoyer(file: UploadFile, request: Request):
+    if file.file.read(4) != b"glTF":
+        raise HTTPException(415, "Seuls les fichiers GLB sont acceptés")
+    file.file.seek(0)
+
+    PARTAGES.mkdir(parents=True, exist_ok=True)
+    modele = uuid.uuid4()
+    provisoire = PARTAGES / f"{modele}.part"
+    try:
+        taille = 0
+        with provisoire.open("wb") as sortie:
+            while morceau := file.file.read(MORCEAU):
+                taille += len(morceau)
+                if taille > TAILLE_MAX:
+                    raise HTTPException(413, f"Le modèle dépasse {TAILLE_MAX // MORCEAU} Mo")
+                sortie.write(morceau)
+        provisoire.rename(PARTAGES / f"{modele}.glb")
+    finally:
+        provisoire.unlink(missing_ok=True)
+
     return {
-        "model_filename": filename,
-        "viewer_url": viewer_url,
-        "qr_code_url": f"/qr/{file_id}.png"  # URL pour récupérer le QR code
+        "id": str(modele),
+        "viewer_url": f"{adresse_publique(request)}/voir/{modele}",
+        "qr_code_url": f"/api/models/{modele}/qr.png",
     }
 
-# Route GET pour récupérer un QR code en fonction de son nom
-@app.get("/qr/{qr_code_name}")
-async def get_qr(qr_code_name: str):
-    return FileResponse(os.path.join(QR_DIR, qr_code_name))
 
-# Route GET pour télécharger un fichier uploadé
-@app.get("/download/{filename}")
-async def download_model(filename: str):
-    return FileResponse(os.path.join(UPLOAD_DIR, filename))
+@app.get("/api/models/{modele}")
+def telecharger(modele: uuid.UUID):
+    return FileResponse(chemin(modele), media_type="model/gltf-binary")
 
-# Route GET pour servir manuellement le fichier viewer.html (utile si on veut y accéder directement)
-@app.get("/viewer.html")
-async def serve_viewer():
-    return FileResponse(os.path.join("static", "viewer.html")) 
+
+@app.get("/api/models/{modele}/qr.png")
+def qr(modele: uuid.UUID, request: Request):
+    chemin(modele)
+    image = io.BytesIO()
+    qrcode.make(f"{adresse_publique(request)}/voir/{modele}").save(image)
+    return Response(image.getvalue(), media_type="image/png")
+
+
+@app.get("/voir/{modele}")
+def voir(modele: uuid.UUID):
+    chemin(modele)
+    return FileResponse(ICI / "static" / "viewer.html")
+
+
+@app.get("/")
+def accueil():
+    return RedirectResponse("/editor/index.html")
+
+
+# Le même serveur fournit l'éditeur et la page ouverte par le téléphone.
+for dossier in ("editor", "build", "examples", "files"):
+    app.mount(f"/{dossier}", StaticFiles(directory=RACINE / dossier), name=dossier)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.environ.get("PORT", 8000))
+    print(f"Éditeur : http://localhost:{port}   Téléphone : http://{adresse_locale()}:{port}")
+    uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning")

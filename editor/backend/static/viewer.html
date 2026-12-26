@@ -1,90 +1,77 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>3D Model Viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scène 3D partagée</title>
   <style>
-    body { margin: 0; }
-    canvas { display: block; }
-    .error-message {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(255, 0, 0, 0.8);
-            color: white;
-            padding: 20px;
-            border-radius: 5px;
-            font-family: Arial, sans-serif;
-        }
+    body { margin: 0; background: #22262c; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; touch-action: none; }
+    #message { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
+    #message:empty { display: none; }
   </style>
   <script type="importmap">
-  {
-      "imports": {
-          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-      }
-  }
+  { "imports": { "three": "/build/three.module.js", "three/addons/": "/examples/jsm/" } }
   </script>
 </head>
 <body>
+  <div id="message" role="status">Chargement de la scène…</div>
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-    function init() {
-        const urlParams = new URLSearchParams(window.location.search);
-        const modelId = urlParams.get('modelId');
+    const message = document.getElementById('message');
+    const modele = location.pathname.split('/').pop();
 
-        if (!modelId) {
-            const errorDiv = document.createElement('div');
-            errorDiv.className = 'error-message';
-            errorDiv.textContent = "Veuillez spécifier un modelId dans l'URL. Example: viewer.html?modelId=your-model-id";
-            document.body.appendChild(errorDiv);
-            console.warn("Paramètre modelId manquant dans l'URL");
-            return;
-        }
+    async function afficher() {
+      const gltf = await new GLTFLoader().loadAsync(`/api/models/${modele}`);
 
-        const modelUrl = `http://127.0.0.1:8000/download/${modelId}`;
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        document.body.appendChild(renderer.domElement);
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      document.body.appendChild(renderer.domElement);
 
-        const light = new THREE.HemisphereLight(0xffffff, 0x444444);
-        scene.add(light);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#22262c');
+      scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.add(gltf.scene);
 
-        const loader = new GLTFLoader();
-        loader.load(modelUrl, function (gltf) {
-            scene.add(gltf.scene);
-            gltf.scene.position.set(0, 0, 0);
-            animate();
-        }, undefined, function (error) {
-            console.error('Erreur de chargement du modèle :', error);
-        });
+      // Place la caméra pour voir tout le modèle, quelle que soit sa taille.
+      const boite = new THREE.Box3().setFromObject(gltf.scene);
+      const sphere = boite.isEmpty() ? new THREE.Sphere(new THREE.Vector3(), 1) : boite.getBoundingSphere(new THREE.Sphere());
+      const rayon = sphere.radius || 1;
+      const camera = new THREE.PerspectiveCamera(50, 1, rayon / 100, rayon * 100);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.copy(sphere.center);
+      controls.enableDamping = true;
 
-        camera.position.z = 2;
+      const redimensionner = () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+      };
+      redimensionner();
+      addEventListener('resize', redimensionner);
+      const demiAngle = THREE.MathUtils.degToRad(camera.fov / 2);
+      const distance = rayon / Math.sin(Math.atan(Math.tan(demiAngle) * Math.min(1, camera.aspect)));
+      camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(0.6, 0.5, 1).normalize(), distance);
 
-        const controls = new OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.05;
-
-        function animate() {
-            requestAnimationFrame(animate);
-            controls.update();
-            renderer.render(scene, camera);
-        }
-
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
+      const animations = new THREE.AnimationMixer(gltf.scene);
+      gltf.animations.forEach((clip) => animations.clipAction(clip).play());
+      const horloge = new THREE.Clock();
+      message.textContent = '';
+      renderer.setAnimationLoop(() => {
+        animations.update(horloge.getDelta());
+        controls.update();
+        renderer.render(scene, camera);
+      });
     }
 
-    init();
+    afficher().catch((erreur) => {
+      console.error(erreur);
+      message.textContent = 'Cette scène ne peut pas être affichée.';
+    });
   </script>
 </body>
 </html>

@@ -459,6 +459,28 @@ function MenubarFile( editor ) {
 
 	}
 
+	// Share with a QR code
+
+	option = new UIRow();
+	option.setClass( 'option' );
+	option.setTextContent( 'Partager (QR code)' );
+	option.onClick( async function () {
+
+		const { shareScene } = await import( './Share.js' );
+
+		try {
+
+			await shareScene( editor.scene, getAnimations( editor.scene ) );
+
+		} catch ( error ) {
+
+			alert( 'Partage impossible : ' + error.message );
+
+		}
+
+	} );
+	options.add( option );
+
 	return container;
 
 }
